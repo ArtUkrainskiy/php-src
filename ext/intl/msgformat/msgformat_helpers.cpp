@@ -647,7 +647,13 @@ U_CFUNC void umsg_format_helper(MessageFormatter_object *mfo,
 	}
 }
 
-#define cleanup_zvals() for(int j=i;j>=0;j--) { zval_ptr_dtor((*args)+i); }
+static void umsg_parse_cleanup(zval *args, int32_t count)
+{
+	for (int32_t j = 0; j < count; j++) {
+		zval_ptr_dtor(&args[j]);
+	}
+	efree(args);
+}
 
 U_CFUNC void umsg_parse_helper(UMessageFormat *fmt, int *count, zval **args, UChar *source, int32_t source_len, UErrorCode *status)
 {
@@ -694,7 +700,9 @@ U_CFUNC void umsg_parse_helper(UMessageFormat *fmt, int *count, zval **args, UCh
             fargs[i].getString(temp);
 			u8str = intl_convert_utf16_to_utf8(temp.getBuffer(), temp.length(), status);
 			if(!u8str) {
-				cleanup_zvals();
+				umsg_parse_cleanup(*args, i);
+				*args = NULL;
+				delete[] fargs;
 				return;
 			}
 			ZVAL_NEW_STR(&(*args)[i], u8str);
@@ -703,8 +711,10 @@ U_CFUNC void umsg_parse_helper(UMessageFormat *fmt, int *count, zval **args, UCh
         case Formattable::kObject:
         case Formattable::kArray:
             *status = U_ILLEGAL_ARGUMENT_ERROR;
-			cleanup_zvals();
-            break;
+			umsg_parse_cleanup(*args, i);
+			*args = NULL;
+			delete[] fargs;
+			return;
         }
     }
 	delete[] fargs;
